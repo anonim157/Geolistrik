@@ -1,0 +1,66 @@
+import pygimli as pg
+import pygimli.meshtools as mt
+from pygimli.physics import ert
+import matplotlib.pyplot as plt
+
+print("Memulai Pemodelan Geolistrik 2D...")
+
+# ==========================================
+# 1. PERSIAPAN PENGUKURAN (ELEKTRODA)
+# ==========================================
+# Kita buat 51 elektroda di permukaan tanah, berjejer dari jarak 0 m sampai 50 m.
+# Kita gunakan konfigurasi Dipole-Dipole ('dd'). Bisa juga 'wenner' atau 'slumb'.
+scheme = ert.createData(elecs=np.linspace(0, 50, 51), schemeName='dd')
+
+# ==========================================
+# 2. MEMBUAT BENTUK BUMI & ANOMALI (GEOMETRI)
+# ==========================================
+# Membuat kotak besar sebagai "tanah latar / background" (Kedalaman sampai 20 meter)
+world = mt.createWorld(start=[-10, 0], end=[60, -20], worldMarker=1)
+
+# Membuat kotak kecil sebagai "anomali/target" (Posisi X: 20-30m, Kedalaman Y: 5-10m)
+block = mt.createRectangle(start=[20, -5], end=[30, -10], marker=2)
+
+# Menggabungkan tanah dan anomali
+geom = world + block
+
+# ==========================================
+# 3. MEMBUAT MESH (FINITE ELEMENT)
+# ==========================================
+# Memecah geometri menjadi ribuan segitiga kecil agar bisa dihitung komputernya
+mesh = mt.createMesh(geom, quality=34)
+
+# ==========================================
+# 4. MEMASUKKAN NILAI RESISTIVITAS (TRUE RESISTIVITY)
+# ==========================================
+# Marker 1 (Tanah Latar) = 100 ohm.m
+# Marker 2 (Anomali Kotak) = 10 ohm.m (Sangat Konduktif)
+rhomap = [[1, 100.0], [2, 10.0]]
+
+# ==========================================
+# 5. FORWARD MODELING (SIMULASI PENGUKURAN)
+# ==========================================
+print("Menghitung aliran arus (Finite Element)...")
+# Menyimulasikan arus listrik yang disuntikkan ke dalam mesh
+data = ert.simulate(mesh, scheme=scheme, res=rhomap, noiseLevel=1, noiseAbs=1e-4)
+
+# ==========================================
+# 6. VISUALISASI (PLOTTING)
+# ==========================================
+fig, axs = plt.subplots(2, 1, figsize=(10, 8))
+
+# Plot Atas: Model Asli (True Resistivity)
+pg.show(mesh, data=rhomap, ax=axs[0], showMesh=True, 
+        label="True Resistivity (ohm.m)", cMap="Spectral_r")
+axs[0].set_title("Model Geologi Asli (Target di bawah permukaan)")
+axs[0].set_xlabel("Jarak (m)")
+axs[0].set_ylabel("Kedalaman (m)")
+
+# Plot Bawah: Hasil Pengukuran Semu (Apparent Resistivity Pseudosection)
+ert.show(data, ax=axs[1], label="Apparent Resistivity (ohm.m)", cMap="Spectral_r")
+axs[1].set_title("Hasil yang Terbaca di Alat (Pseudosection)")
+axs[1].set_xlabel("Jarak (m)")
+axs[1].set_ylabel("Pseudo-depth / n-factor")
+
+plt.tight_layout()
+plt.show()
